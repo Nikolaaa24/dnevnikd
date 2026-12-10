@@ -1,0 +1,10 @@
+# build output
+/target/
+/dist/
+/dist-release/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+
+# network captures contain tokens, cookies and passwords — never commit
+/capture/
+*.har

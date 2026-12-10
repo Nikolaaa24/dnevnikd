@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">"dnevnikd"</string>
+    <string name="main_activity_title">"dnevnikd"</string>
+    <string name="widget_today_desc">Današnji časovi</string>
+    <string name="widget_next_desc">Sljedeći čas</string>
+    <string name="widget_success_desc">Opšti uspjeh</string>
+    <string name="widget_grades_desc">Nove ocjene</string>
+    <string name="widget_absences_desc">Izostanci</string>
+</resources>
