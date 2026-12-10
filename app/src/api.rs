@@ -43,17 +43,39 @@ pub async fn log_ui(level: &str, msg: &str) {
     let _ = call::<()>("log_ui", LogArgs { level, msg }).await;
 }
 
-/// Calls `f` for every new journal line; returns the unlisten function.
-pub async fn listen_log(mut f: impl FnMut(LogLine) + 'static) -> Option<js_sys::Function> {
+/// Calls `f` with each payload of a backend event; returns the unlisten function.
+pub async fn listen<T: DeserializeOwned + 'static>(event: &str, mut f: impl FnMut(T) + 'static) -> Option<js_sys::Function> {
     let cb = Closure::<dyn FnMut(JsValue)>::new(move |ev: JsValue| {
         let payload = js_sys::Reflect::get(&ev, &JsValue::from_str("payload")).unwrap_or(JsValue::NULL);
-        if let Ok(line) = serde_wasm_bindgen::from_value::<LogLine>(payload) {
-            f(line);
+        if let Ok(v) = serde_wasm_bindgen::from_value::<T>(payload) {
+            f(v);
         }
     });
-    let unlisten = tauri_listen("log", &cb).await.ok()?;
+    let unlisten = tauri_listen(event, &cb).await.ok()?;
     cb.forget();
     unlisten.dyn_into::<js_sys::Function>().ok()
+}
+
+/// Every new journal line.
+pub async fn listen_log(f: impl FnMut(LogLine) + 'static) -> Option<js_sys::Function> {
+    listen("log", f).await
+}
+
+pub async fn update_check() -> Result<Option<UpdateInfo>, String> {
+    call("update_check", NoArgs {}).await
+}
+
+pub async fn update_install() -> Result<(), String> {
+    call("update_install", NoArgs {}).await
+}
+
+/// Android: hand the verified APK to the system installer. "OK" | "PERM" | "ERR:…";
+/// None when not on Android.
+pub fn android_install_update() -> Option<String> {
+    let w = web_sys::window()?;
+    let bridge = js_sys::Reflect::get(&w, &"DnevnikdAndroid".into()).ok().filter(|b| b.is_object())?;
+    let f: js_sys::Function = js_sys::Reflect::get(&bridge, &"installUpdate".into()).ok()?.dyn_into().ok()?;
+    f.call0(&bridge).ok()?.as_string()
 }
 
 async fn call<T: DeserializeOwned>(cmd: &str, args: impl Serialize) -> Result<T, String> {

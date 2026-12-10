@@ -50,6 +50,25 @@ pub struct SettingsInfo {
     pub platform: String,
     /// Unix seconds of the last grade check.
     pub last_check: Option<i64>,
+    /// App version, "0.1.0".
+    pub version: String,
+}
+
+/// A newer version offered by the update server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current: String,
+    pub notes: Option<String>,
+    /// Download size in bytes, if known.
+    pub size: Option<u64>,
+}
+
+/// Download progress of an update.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateProgress {
+    pub done: u64,
+    pub total: Option<u64>,
 }
 
 /// A grade that appeared since the last check.

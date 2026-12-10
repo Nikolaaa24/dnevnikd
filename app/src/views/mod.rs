@@ -6,6 +6,7 @@ pub mod overview;
 pub mod report;
 pub mod schedule;
 pub mod settings;
+pub mod update;
 
 use std::future::Future;
 

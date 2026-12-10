@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "dnevnikd",
-  "version": "0.1.0",
   "identifier": "org.dnevnikd.app",
   "build": {
     "beforeDevCommand": "trunk serve",
@@ -25,6 +24,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBEMjJGOEY4MkU5QTFCRTYKUldUbUc1b3UrUGdpRGNqTnpqeTNWNzk4bmhXUktOL2dUb1hqZVB5TmxvYmhRVkY5Y3F3SU01cGwK",
+      "endpoints": [
+        "https://github.com/Nikolaaa24/dnevnikd/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

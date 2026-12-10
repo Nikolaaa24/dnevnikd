@@ -235,3 +235,14 @@
   .set-row .dzn-seg { flex: 1 1 100%; }
   .set-row .dzn-seg button { padding: 0 6px; }
 }
+
+/* ── updates ── */
+.update-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; margin-bottom: 14px;
+  border: 1px solid rgba(255,107,26,.4); background: var(--dzn-ember-dim); font-size: 13px;
+}
+.update-bar .dzn-btn { margin-left: auto; }
+.update-new b { color: var(--dzn-ember-2); }
+.upd-progress { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 10px; }
+.upd-progress .abs-fill { background: var(--dzn-ember); }

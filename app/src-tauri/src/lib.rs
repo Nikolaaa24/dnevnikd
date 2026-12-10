@@ -6,6 +6,7 @@ mod cache;
 mod edukom;
 mod log;
 mod secrets;
+mod update;
 mod widget;
 
 use std::sync::Arc;
@@ -119,6 +120,7 @@ fn get_settings(state: St<'_>) -> SettingsInfo {
         settings: alerts::load_settings(&state.data_dir),
         platform: std::env::consts::OS.into(),
         last_check: alerts::last_check(&state.data_dir),
+        version: update::current(),
     }
 }
 
@@ -163,6 +165,20 @@ fn save_png(app: AppHandle, data_url: String, name: String) -> R<String> {
     #[cfg(windows)]
     let _ = std::process::Command::new("explorer").arg("/select,").arg(&path).spawn();
     Ok(path.display().to_string())
+}
+
+// ── updates ──
+
+#[tauri::command]
+async fn update_check(app: AppHandle, pending: State<'_, update::Pending>) -> R<Option<UpdateInfo>> {
+    update::check(&app, &pending).await
+}
+
+/// Desktop: downloads, verifies and runs the installer (the app restarts).
+/// Android: downloads + verifies the APK; the UI then calls the activity to install it.
+#[tauri::command]
+async fn update_install(app: AppHandle, pending: State<'_, update::Pending>) -> R<()> {
+    update::install(&app, &pending).await
 }
 
 // ── desktop tray ──
@@ -219,7 +235,10 @@ fn build_tray(app: &tauri::App, state: Arc<AppState>) -> tauri::Result<()> {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_notification::init()).on_window_event(|window, event| {
+    let builder = builder
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             let state = window.state::<Arc<AppState>>();
             if alerts::load_settings(&state.data_dir).close_to_tray {
@@ -239,6 +258,7 @@ pub fn run() {
             jlog!(info, "core", "data dir resolved ({} files)", std::fs::read_dir(&data_dir).map(|d| d.count()).unwrap_or(0));
             let state = AppState::shared(data_dir);
             app.manage(state.clone());
+            app.manage(update::Pending::default());
 
             #[cfg(desktop)]
             {
@@ -280,7 +300,9 @@ pub fn run() {
             set_settings,
             check_now,
             test_alert,
-            save_png
+            save_png,
+            update_check,
+            update_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running dnevnikd");

@@ -1,10 +1,17 @@
-# build output
-/target/
-/dist/
-/dist-release/
-/src-tauri/target/
-/src-tauri/gen/schemas/
+# build output (app/ and web/)
+target/
+dist/
+dist-release/
+/app/src-tauri/target/
+/app/src-tauri/gen/schemas/
+/app/release/
 
 # network captures contain tokens, cookies and passwords — never commit
-/capture/
+capture/
 *.har
+
+# local env for the web server
+.env
+
+# separate repo: Nikolaaa24/dnevnikd-web
+/web/

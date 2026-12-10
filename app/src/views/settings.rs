@@ -14,6 +14,8 @@ pub fn SettingsPage() -> impl IntoView {
     let info = RwSignal::new(None::<SettingsInfo>);
     let (msg, set_msg) = signal(None::<String>);
     let (busy, set_busy) = signal(false);
+    // separate memo so the update card isn't rebuilt (losing its state) when settings change
+    let version = Memo::new(move |_| info.with(|i| i.as_ref().map(|i| i.version.clone())));
 
     spawn_local(async move {
         if let Ok(i) = api::get_settings().await {
@@ -113,6 +115,7 @@ pub fn SettingsPage() -> impl IntoView {
                 </div>
             }
         })}
+        {move || version.get().map(|v| view! { <crate::views::update::UpdateCard version=v /> })}
         <div class="dzn-card">
             <div class="dzn-card-head"><div class="dzn-title">"Nalog"</div></div>
             <div class="set-row">

@@ -58,6 +58,9 @@ fn Shell() -> impl IntoView {
     let (page, set_page) = signal(Page::Pregled);
     let set_auth = expect_context::<WriteSignal<Auth>>();
     let net = expect_context::<Net>();
+    let upd = crate::views::update::Upd { info: RwSignal::new(None) };
+    provide_context(upd);
+    crate::views::update::auto_check(upd);
     let account = crate::views::fetch_cached("account", api::account());
     let name = move || account.get().and_then(|r| r.ok()).map(|a| a.full_name).unwrap_or_default();
 
@@ -118,6 +121,13 @@ fn Shell() -> impl IntoView {
                 <div class="pull" class:go=move || pull.get().ge(&PULL_GO) style=move || format!("height:{:.0}px", pull.get())>
                     <span class="dzn-mono">{move || if pull.get() >= PULL_GO { "↻ pusti za osvježavanje" } else { "↓ povuci" }}</span>
                 </div>
+                {move || upd.info.get().map(|i| view! {
+                    <div class="update-bar">
+                        <span class="dzn-chip on">"Novo"</span>
+                        <span>"Dostupna je verzija "<b class="dzn-mono">{i.version}</b></span>
+                        <button type="button" class="dzn-btn dzn-btn-primary dzn-btn-sm" on:click=move |_| set_page.set(Page::Postavke)>"Ažuriraj"</button>
+                    </div>
+                })}
                 {move || net.stale_since.get().map(|ts| view! {
                     <div class="offline-bar">
                         <span class="dzn-chip warn">"Offline"</span>
