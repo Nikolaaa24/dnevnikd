@@ -15,3 +15,8 @@ capture/
 
 # separate repo: Nikolaaa24/dnevnikd-web
 /web/
+
+# Android release signing key: never commit
+*.jks
+*.keystore
+keystore.properties

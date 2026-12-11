@@ -23,3 +23,5 @@ members = ["src-tauri", "shared"]
 opt-level = "z"
 lto = true
 codegen-units = 1
+# no symbol tables in the shipped binaries (the Android .so was most of the APK)
+strip = true

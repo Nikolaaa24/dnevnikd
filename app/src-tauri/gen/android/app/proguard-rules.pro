@@ -1,21 +1,17 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# App-specific R8 rules for the release build. Tauri and wry add their own
+# (proguard-tauri.pro, generated/proguard-wry.pro); this file covers our own classes that
+# are only reached by name, which R8 would otherwise rename or strip as unused.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# window.DnevnikdAndroid: methods are called from JavaScript by name
+-keepclassmembers class org.dnevnikd.app.AndroidBridge {
+    @android.webkit.JavascriptInterface public <methods>;
+}
+-keepattributes JavascriptInterface
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Rust JNI entry point: Java_org_dnevnikd_app_Native_checkGrades
+-keep class org.dnevnikd.app.Native {
+    native <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep line numbers so release crash logs are readable
+-keepattributes SourceFile,LineNumberTable

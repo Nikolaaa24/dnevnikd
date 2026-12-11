@@ -14,6 +14,22 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Release signing key. Either gen/android/keystore.properties (gitignored):
+//   storeFile=C:\\Users\\you\\.android\\dnevnikd-release.jks
+//   storePassword=...
+//   keyAlias=dnevnikd
+//   keyPassword=...
+// or the env vars DNEVNIKD_KEYSTORE, DNEVNIKD_KEYSTORE_PASSWORD, DNEVNIKD_KEY_ALIAS, DNEVNIKD_KEY_PASSWORD.
+val keystoreProperties = Properties().apply {
+    val propFile = rootProject.file("keystore.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+fun signingValue(prop: String, env: String): String? =
+    keystoreProperties.getProperty(prop)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = signingValue("storeFile", "DNEVNIKD_KEYSTORE")
+
 android {
     compileSdk = 37
     namespace = "org.dnevnikd.app"
@@ -24,6 +40,16 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "DNEVNIKD_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "DNEVNIKD_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "DNEVNIKD_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +65,10 @@ android {
             }
         }
         getByName("release") {
+            // Without a key the release APK comes out unsigned (and can't be installed).
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }

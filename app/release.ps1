@@ -55,11 +55,21 @@ try {
         $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
         $env:NDK_HOME = (Get-ChildItem "$env:ANDROID_HOME\ndk" | Sort-Object Name | Select-Object -Last 1).FullName
         $env:JAVA_HOME = "$env:LOCALAPPDATA\Programs\jdk-21"
-        # Debug-signed for now: Android only installs an update signed with the same certificate as
-        # the installed app, and the installed builds are debug builds.
-        cargo tauri android build --debug --apk --target aarch64
+        # Release build (optimized, stripped Rust, R8), signed with the release key from
+        # src-tauri\gen\android\keystore.properties or the DNEVNIKD_KEYSTORE* env vars.
+        # Android only installs an update signed with the same certificate as the installed app,
+        # so this key must never change (back it up) - and installs of the old debug-signed
+        # builds have to be uninstalled once before this build will install.
+        $ksProps = Join-Path $root "src-tauri\gen\android\keystore.properties"
+        if (-not (Test-Path $ksProps) -and -not $env:DNEVNIKD_KEYSTORE) {
+            throw "Android release key not configured: create $ksProps (storeFile, storePassword, keyAlias, keyPassword) or set DNEVNIKD_KEYSTORE*"
+        }
+        cargo tauri android build --apk --target aarch64
         if ($LASTEXITCODE) { throw "Android build failed" }
-        $apk = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk"
+        $apk = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release.apk"
+        if (-not (Test-Path $apk)) {
+            throw "Signed release APK not found: $apk (unsigned output means the keystore was not picked up)"
+        }
         $dst = "$out\dnevnikd_${Version}_android.apk"
         Copy-Item $apk $dst
         # key and password come from TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) set above

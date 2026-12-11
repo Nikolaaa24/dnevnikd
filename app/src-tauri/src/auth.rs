@@ -421,7 +421,7 @@ pub fn start_login(app: &AppHandle) -> Result<(), String> {
         ],
     )
     .map_err(|e| e.to_string())?;
-    let st = app.state::<AppState>();
+    let st = app.state::<std::sync::Arc<AppState>>();
     *st.pending.lock().unwrap() = Some(Pending { verifier, state });
     *st.last_error.lock().unwrap() = None;
     let win = app.get_webview_window("main").ok_or("Nema glavnog prozora")?;
@@ -443,7 +443,7 @@ pub fn on_navigation(app: &AppHandle, url: &Url) -> bool {
     let app = app.clone();
     let url = url.clone();
     tauri::async_runtime::spawn(async move {
-        let st = app.state::<AppState>();
+        let st = app.state::<std::sync::Arc<AppState>>();
         match finish_login(&st, &url).await {
             Ok(()) => jlog!(ok, "auth", "login complete, session stored"),
             Err(e) => {
