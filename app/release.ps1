@@ -9,7 +9,8 @@
 # moment every installed app sees it. A release with -SkipWindows/-SkipAndroid offers no update
 # to that platform.
 #
-# Needs the updater key at %USERPROFILE%\.tauri\dnevnikd.key (never commit it).
+# Needs the keys in key\ at the repo root (gitignored, never commit): dnevnikd.key (updater)
+# and keystore.properties + dnevnikd-release.jks (Android).
 # The single version source is src-tauri\Cargo.toml.
 param(
     [string]$Version,
@@ -23,7 +24,8 @@ param(
 # Windows PowerShell 5.1 their normal stderr output would count as an error under "Stop".
 $PSDefaultParameterValues["*:ErrorAction"] = "Stop"
 $root = $PSScriptRoot
-$key = Join-Path $env:USERPROFILE ".tauri\dnevnikd.key"
+$keyDir = Join-Path (Split-Path $root -Parent) "key"
+$key = Join-Path $keyDir "dnevnikd.key"
 if (-not (Test-Path $key)) { throw "Updater signing key not found: $key" }
 $cargo = Join-Path $root "src-tauri\Cargo.toml"
 
@@ -57,11 +59,11 @@ try {
         $env:NDK_HOME = (Get-ChildItem "$env:ANDROID_HOME\ndk" | Sort-Object Name | Select-Object -Last 1).FullName
         $env:JAVA_HOME = "$env:LOCALAPPDATA\Programs\jdk-21"
         # Release build (optimized, stripped Rust, R8), signed with the release key from
-        # src-tauri\gen\android\keystore.properties or the DNEVNIKD_KEYSTORE* env vars.
+        # key\keystore.properties or the DNEVNIKD_KEYSTORE* env vars.
         # Android only installs an update signed with the same certificate as the installed app,
         # so this key must never change (back it up) - and installs of the old debug-signed
         # builds have to be uninstalled once before this build will install.
-        $ksProps = Join-Path $root "src-tauri\gen\android\keystore.properties"
+        $ksProps = Join-Path $keyDir "keystore.properties"
         if (-not (Test-Path $ksProps) -and -not $env:DNEVNIKD_KEYSTORE) {
             throw "Android release key not configured: create $ksProps (storeFile, storePassword, keyAlias, keyPassword) or set DNEVNIKD_KEYSTORE*"
         }

@@ -14,21 +14,23 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Release signing key. Either gen/android/keystore.properties (gitignored):
-//   storeFile=C:\\Users\\you\\.android\\dnevnikd-release.jks
+// Release signing key. Either key/keystore.properties at the repo root (key/ is gitignored):
+//   storeFile=dnevnikd-release.jks      (relative to key/, or an absolute path)
 //   storePassword=...
 //   keyAlias=dnevnikd
 //   keyPassword=...
 // or the env vars DNEVNIKD_KEYSTORE, DNEVNIKD_KEYSTORE_PASSWORD, DNEVNIKD_KEY_ALIAS, DNEVNIKD_KEY_PASSWORD.
+val keyDir = rootProject.file("../../../../key")
 val keystoreProperties = Properties().apply {
-    val propFile = rootProject.file("keystore.properties")
+    val propFile = keyDir.resolve("keystore.properties")
     if (propFile.exists()) {
         propFile.inputStream().use { load(it) }
     }
 }
 fun signingValue(prop: String, env: String): String? =
     keystoreProperties.getProperty(prop)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
-val releaseStoreFile = signingValue("storeFile", "DNEVNIKD_KEYSTORE")
+val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { keyDir.resolve(it).path }
+    ?: System.getenv("DNEVNIKD_KEYSTORE")?.takeIf { it.isNotBlank() }
 
 android {
     compileSdk = 37
