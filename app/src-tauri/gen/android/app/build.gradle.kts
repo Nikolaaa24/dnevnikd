@@ -71,8 +71,10 @@ android {
             if (releaseStoreFile != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // No R8: it stripped classes that WorkManager/Room create by reflection and the app
+            // crashed on start. The APK gets a bit bigger; the stripped Rust .so is most of it anyway.
             optimization {
-               enable = true
+               enable = false
             }
             proguardFiles(
                 *fileTree(".") {

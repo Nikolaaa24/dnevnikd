@@ -67,6 +67,12 @@ try {
         if (-not (Test-Path $ksProps) -and -not $env:DNEVNIKD_KEYSTORE) {
             throw "Android release key not configured: create $ksProps (storeFile, storePassword, keyAlias, keyPassword) or set DNEVNIKD_KEYSTORE*"
         }
+        # Android version from Cargo.toml (Tauri does not regenerate tauri.properties on build).
+        # versionCode = major*1000000 + minor*1000 + patch, the same formula Tauri uses.
+        $v = [version]($Version -replace '[-+].*$', '')
+        $code = $v.Major * 1000000 + $v.Minor * 1000 + $v.Build
+        [IO.File]::WriteAllText((Join-Path $root "src-tauri\gen\android\app\tauri.properties"),
+            "tauri.android.versionName=$Version`ntauri.android.versionCode=$code`n")
         cargo tauri android build --apk --target aarch64
         if ($LASTEXITCODE) { throw "Android build failed" }
         $apk = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release.apk"
