@@ -19,7 +19,9 @@ param(
     [switch]$Publish,
     [string]$Repo = "Nikolaaa24/dnevnikd"
 )
-$ErrorActionPreference = "Stop"
+# Cmdlets stop on error; native tools (cargo, gh) are checked via $LASTEXITCODE, because in
+# Windows PowerShell 5.1 their normal stderr output would count as an error under "Stop".
+$PSDefaultParameterValues["*:ErrorAction"] = "Stop"
 $root = $PSScriptRoot
 $key = Join-Path $env:USERPROFILE ".tauri\dnevnikd.key"
 if (-not (Test-Path $key)) { throw "Updater signing key not found: $key" }
@@ -35,8 +37,8 @@ $Version = ([regex]::Match((Get-Content $cargo -Raw), '(?m)^version = "([^"]+)"'
 $out = Join-Path $root "release\$Version"
 New-Item -ItemType Directory -Force $out | Out-Null
 
-# tauri build signs the installer with this (path is accepted for build)
-$env:TAURI_SIGNING_PRIVATE_KEY = $key
+# the key contents (signer sign does not accept a path here, tauri build accepts both)
+$env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $key -Raw).Trim()
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
 
 Push-Location $root
@@ -60,7 +62,8 @@ try {
         $apk = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk"
         $dst = "$out\dnevnikd_${Version}_android.apk"
         Copy-Item $apk $dst
-        cargo tauri signer sign -f $key -p "" $dst
+        # key and password come from TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) set above
+        cargo tauri signer sign $dst
         if ($LASTEXITCODE) { throw "Signing the APK failed" }
     }
     # latest.json (Tauri static updater format); urls point at this version's release assets
