@@ -8,6 +8,6 @@
     android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget"
+    android:initialLayout="@layout/widget_today"
     android:description="@string/widget_today_desc"
     android:widgetCategory="home_screen" />
