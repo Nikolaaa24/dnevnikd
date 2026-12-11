@@ -25,6 +25,20 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Release signing key: release.ps1 sets these. The keystore and its password stay out of
+    // the repository. Without them a release build comes out unsigned (…-release-unsigned.apk).
+    val keystorePath = System.getenv("DNEVNIKD_KEYSTORE")
+    val keystorePassword = System.getenv("DNEVNIKD_KEYSTORE_PASSWORD")
+    if (!keystorePath.isNullOrEmpty() && !keystorePassword.isNullOrEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = System.getenv("DNEVNIKD_KEY_ALIAS") ?: "dnevnikd"
+                keyPassword = keystorePassword
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -39,6 +53,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }
