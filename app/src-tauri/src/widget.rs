@@ -50,6 +50,10 @@ pub struct WidgetData {
     pub justified: i64,
     pub unjustified: i64,
     pub pending: i64,
+    /// Vladanje outlook line for the absences widget, e.g. "još 2 časa do: Vrlo dobro".
+    pub conduct: String,
+    /// 0 fine, 1 close, 2 already lower (see `ConductOutlook::severity`).
+    pub conduct_sev: u8,
     pub days: Vec<WDay>,
 }
 
@@ -108,6 +112,15 @@ impl Widget {
             d.justified = dash.absences.justified;
             d.unjustified = dash.absences.unjustified;
             d.pending = dash.absences.unresolved;
+            let steps = crate::alerts::load_settings(dir).conduct_steps;
+            let o = conduct_outlook(d.unjustified, d.pending, &steps);
+            d.conduct_sev = o.severity();
+            d.conduct = match (o.level, o.left, o.next) {
+                (l, _, _) if l > 0 => format!("vladanje: {}", CONDUCT_LABELS[l]),
+                (_, Some(left), Some((_, n))) if o.if_pending > o.level => format!("još {} do: {} (neriješeni!)", casova(left), CONDUCT_LABELS[n]),
+                (_, Some(left), Some((_, n))) => format!("još {} do: {}", casova(left), CONDUCT_LABELS[n]),
+                _ => String::new(),
+            };
         });
     }
 

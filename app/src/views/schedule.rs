@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use shared::*;
 
-use super::{load_into, show};
+use super::{load_into, open_subject, show};
 use crate::api;
 
 fn today_iso() -> String {
@@ -61,10 +61,10 @@ pub fn Schedule() -> impl IntoView {
                                     view! {
                                         <ul class="dzn-list">
                                             {d.lessons.into_iter().map(|l| view! {
-                                                <li class="dzn-item lesson" class:off=l.status_id.gt(&1) class:absent=l.teacher_absent>
+                                                <li class="dzn-item lesson tap" on:click=open_subject(&l.course) class:off=l.status_id.gt(&1) class:absent=l.teacher_absent>
                                                     <div class="dzn-item-index">{l.order}"."</div>
                                                     <div class="dzn-item-main">
-                                                        <div class="dzn-item-name">{l.course}</div>
+                                                        <div class="dzn-item-name">{l.course.clone()}</div>
                                                         <div class="dzn-item-sub">
                                                             {l.start}"–"{l.end}<span class="dzn-sep">"/"</span>{l.teacher}
                                                         </div>

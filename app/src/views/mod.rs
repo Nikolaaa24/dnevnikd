@@ -144,3 +144,35 @@ pub fn AvgRing(avg: Option<f32>, #[prop(into)] label: String) -> impl IntoView {
         </div>
     }
 }
+
+/// Opens the subject panel (grades, predictions, absences) over any screen: `open("Matematika")`.
+#[derive(Clone, Copy)]
+pub struct SubjectSheet(pub RwSignal<Option<String>>);
+
+impl SubjectSheet {
+    pub fn open(&self, course: &str) {
+        self.0.set(Some(course.to_string()));
+    }
+}
+
+/// Click handler that opens `course` in the subject panel (no-op outside the shell).
+pub fn open_subject(course: &str) -> impl Fn(web_sys::MouseEvent) + Clone + 'static {
+    let sheet = use_context::<SubjectSheet>();
+    let course = course.to_string();
+    move |_| {
+        if let Some(s) = sheet {
+            s.open(&course);
+        }
+    }
+}
+
+/// The user's vladanje steps from settings (defaults until loaded, or in the browser).
+pub fn conduct_steps() -> ReadSignal<[i64; 4]> {
+    let (r, w) = signal(shared::CONDUCT_STEPS);
+    spawn_local(async move {
+        if let Ok(i) = api::get_settings().await {
+            w.try_set(i.settings.conduct_steps);
+        }
+    });
+    r
+}

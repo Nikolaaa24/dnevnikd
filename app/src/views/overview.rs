@@ -1,7 +1,8 @@
 use leptos::prelude::*;
 use shared::*;
 
-use super::{fetch_cached, grade_class, show, AvgRing, Loaded};
+use super::absences::{conduct_alert, conduct_meter};
+use super::{conduct_steps, fetch_cached, grade_class, open_subject, show, AvgRing, Loaded};
 use crate::api;
 use crate::app::{do_logout, Auth};
 
@@ -10,6 +11,7 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
     let dash = fetch_cached("dashboard", api::dashboard());
     let grades = fetch_cached("grades", api::grades());
     let set_auth = expect_context::<WriteSignal<Auth>>();
+    let steps = conduct_steps();
 
     view! {
         <div class="page-head">
@@ -18,6 +20,7 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
                 <div class="dzn-sub">{move || account.get().and_then(|r| r.ok()).map(|a| format!("{} · {}", a.school, a.school_year)).unwrap_or_default()}</div>
             </div>
         </div>
+        {move || dash.get().and_then(|r| r.ok()).and_then(|d| conduct_alert(&d.absences, steps.get()))}
         <div class="grid">
             <div class="dzn-card">
                 <div class="dzn-card-head"><div class="dzn-title">"Uspjeh"</div></div>
@@ -54,8 +57,8 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
                     let after = (finals.iter().map(|&f| f as f32).sum::<f32>() + 1.0) / finals.len().max(1) as f32;
                     let name = subjects[b.index].name.clone();
                     view! {
-                        <div class="boost-main">
-                            <div class="boost-name">{name}</div>
+                        <div class="boost-main tap" on:click=open_subject(&name)>
+                            <div class="boost-name">{name.clone()}</div>
                             <div class="dzn-mono boost-step">
                                 <span class=grade_class(Some(b.from))>{b.from}</span>
                                 <span class="dzn-faint">" → "</span>
@@ -81,10 +84,10 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
                     view! {
                         <ul class="dzn-list">
                             {d.today.into_iter().map(|c| view! {
-                                <li class="dzn-item" class:off=c.status_id.gt(&1)>
+                                <li class="dzn-item tap" class:off=c.status_id.gt(&1) on:click=open_subject(&c.course)>
                                     <div class="dzn-item-index">{format!("{:02}", c.order)}</div>
                                     <div class="dzn-item-main">
-                                        <div class="dzn-item-name">{c.course}</div>
+                                        <div class="dzn-item-name">{c.course.clone()}</div>
                                         <div class="dzn-item-sub">{c.start}"–"{c.end}<span class="dzn-sep">"/"</span>{c.teacher}</div>
                                     </div>
                                 </li>
@@ -103,9 +106,9 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
                     view! {
                         <ul class="dzn-list">
                             {d.recent_grades.into_iter().map(|g| { let tip = g.label.clone(); view! {
-                                <li class="dzn-item">
+                                <li class="dzn-item tap" on:click=open_subject(&g.course)>
                                     <div class="dzn-item-main">
-                                        <div class="dzn-item-name">{g.course}</div>
+                                        <div class="dzn-item-name">{g.course.clone()}</div>
                                         <div class="dzn-item-sub">{fmt_date(&g.date)}<span class="dzn-sep">"/"</span>{g.kind}</div>
                                     </div>
                                     <div class=grade_class(g.value) title=tip>{g.value.map(|v| v.to_string()).unwrap_or(g.label)}</div>
@@ -118,8 +121,9 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
 
             <div class="dzn-card">
                 <div class="dzn-card-head"><div class="dzn-title">"Izostanci i vladanje"</div></div>
-                {show(dash, |d: Dashboard| {
+                {show(dash, move |d: Dashboard| {
                     let a = d.absences;
+                    let meter = { let a = a.clone(); move || conduct_meter(&a, steps.get(), false) };
                     view! {
                         <dl class="dzn-stats">
                             <div><dt>"Opravdani"</dt><dd class="dzn-mono ok">{a.justified}</dd></div>
@@ -127,6 +131,7 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
                             <div><dt>"Neriješeni"</dt><dd class="dzn-mono">{a.unresolved}</dd></div>
                             <div><dt>"Vladanje"</dt><dd>{if a.behaviour.is_empty() { "—".to_string() } else { a.behaviour }}</dd></div>
                         </dl>
+                        {meter}
                         <div class="dzn-chips">
                             <span class="dzn-chip" class:on=d.unseen_notifications.gt(&0)>"Obavještenja"<span class="dzn-mono">{d.unseen_notifications}</span></span>
                         </div>

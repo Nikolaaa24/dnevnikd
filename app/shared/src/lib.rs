@@ -34,12 +34,90 @@ pub struct Settings {
     pub interval_min: u32,
     /// Desktop: closing the window hides it to the tray (checks keep running).
     pub close_to_tray: bool,
+    /// Unexcused classes at which vladanje drops a step (see `CONDUCT_STEPS`); schools may differ.
+    pub conduct_steps: [i64; 4],
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { alerts: true, interval_min: 10, close_to_tray: true }
+        Self { alerts: true, interval_min: 10, close_to_tray: true, conduct_steps: CONDUCT_STEPS }
     }
+}
+
+// ── vladanje vs. unexcused classes (Republika Srpska, srednja škola) ──
+//
+// Grade names: Zakon o srednjem obrazovanju i vaspitanju RS (41/18 … 59/26), čl. 75 st. 9.
+// The law itself has no class counts; the ministry's Pravilnik o ocjenjivanju (Sl. glasnik RS 28/01,
+// amended 2002, čl. 30) ties them: 6–12 unexcused classes vrlo dobro, 13–18 zadovoljava,
+// 19–26 loše, more than 26 the student loses regular-student status. Counted per school year
+// (measures are given "za školsku godinu", čl. 82 st. 6). Schools apply their own rules on top,
+// so the steps are editable in Postavke.
+
+/// Default first class count of each lower step.
+pub const CONDUCT_STEPS: [i64; 4] = [6, 13, 19, 27];
+pub const CONDUCT_LABELS: [&str; 5] = ["Primjerno", "Vrlo dobro", "Zadovoljava", "Loše", "Gubi status redovnog učenika"];
+/// From this many unexcused classes the school must start pojačan vaspitni rad with the parents
+/// (Zakon, čl. 83 st. 9).
+pub const CONDUCT_SCHOOL_ACTION: i64 = 15;
+/// Warn this many classes (or fewer) before the next step.
+pub const CONDUCT_NEAR: i64 = 2;
+
+/// Where a student stands on the vladanje ladder.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConductOutlook {
+    /// Index into `CONDUCT_LABELS` for the current unexcused count.
+    pub level: usize,
+    /// Next step: (unexcused count where it starts, its level).
+    pub next: Option<(i64, usize)>,
+    /// Classes left until `next` (1 = the next unexcused class drops it).
+    pub left: Option<i64>,
+    /// Level if every pending (not yet resolved) absence ends up unexcused.
+    pub if_pending: usize,
+}
+
+impl ConductOutlook {
+    /// 0 fine, 1 close to the next step (or pending absences would cross it), 2 already lowered.
+    pub fn severity(&self) -> u8 {
+        if self.level > 0 {
+            2
+        } else if self.left.is_some_and(|l| l <= CONDUCT_NEAR) || self.if_pending > self.level {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+pub fn conduct_level(unexcused: i64, steps: &[i64; 4]) -> usize {
+    steps.iter().filter(|&&s| unexcused >= s).count()
+}
+
+pub fn conduct_outlook(unexcused: i64, pending: i64, steps: &[i64; 4]) -> ConductOutlook {
+    let level = conduct_level(unexcused, steps);
+    let next = steps.get(level).map(|&at| (at, level + 1));
+    ConductOutlook { level, next, left: next.map(|(at, _)| at - unexcused), if_pending: conduct_level(unexcused + pending.max(0), steps) }
+}
+
+/// "1 neopravdan čas", "3 neopravdana časa", "12 neopravdanih časova".
+pub fn neopravdanih(n: i64) -> String {
+    let adj = match (n % 10, n % 100) {
+        (1, r) if r != 11 => "neopravdan",
+        (2..=4, r) if !(12..=14).contains(&r) => "neopravdana",
+        _ => "neopravdanih",
+    };
+    let c = casova(n);
+    let (num, word) = c.split_once(' ').unwrap_or((&c, ""));
+    format!("{num} {adj} {word}")
+}
+
+/// "1 čas", "3 časa", "12 časova".
+pub fn casova(n: i64) -> String {
+    let w = match (n % 10, n % 100) {
+        (1, r) if r != 11 => "čas",
+        (2..=4, r) if !(12..=14).contains(&r) => "časa",
+        _ => "časova",
+    };
+    format!("{n} {w}")
 }
 
 /// Settings screen state.
@@ -476,6 +554,30 @@ mod tests {
         let b = best_boost(&s).unwrap();
         assert_eq!((b.index, b.from, b.to, b.fives), (1, 4, 5, 2));
         assert_eq!(best_boost(&[vec![5], vec![]]), None);
+    }
+
+    #[test]
+    fn conduct() {
+        let s = CONDUCT_STEPS;
+        let o = conduct_outlook(0, 0, &s);
+        assert_eq!((o.level, o.next, o.left, o.severity()), (0, Some((6, 1)), Some(6), 0));
+        let o = conduct_outlook(4, 0, &s);
+        assert_eq!((o.left, o.severity()), (Some(2), 1));
+        // pending absences that would cross the step warn too
+        assert_eq!(conduct_outlook(2, 5, &s).severity(), 1);
+        assert_eq!(conduct_outlook(2, 5, &s).if_pending, 1);
+        let o = conduct_outlook(13, 0, &s);
+        assert_eq!((o.level, o.next, o.left, o.severity()), (2, Some((19, 3)), Some(6), 2));
+        let o = conduct_outlook(30, 0, &s);
+        assert_eq!((o.level, o.next, o.left), (4, None, None));
+        assert_eq!(casova(1), "1 čas");
+        assert_eq!(casova(3), "3 časa");
+        assert_eq!(casova(12), "12 časova");
+        assert_eq!(casova(21), "21 čas");
+        assert_eq!(casova(5), "5 časova");
+        assert_eq!(neopravdanih(1), "1 neopravdan čas");
+        assert_eq!(neopravdanih(2), "2 neopravdana časa");
+        assert_eq!(neopravdanih(14), "14 neopravdanih časova");
     }
 
     #[test]

@@ -395,7 +395,15 @@ class AbsencesWidget : BaseWidget() {
             .add("${d.optInt("justified")}", OK, bold = true).add(" / ", FAINT)
             .add("$un", if (un > 0) DANGER else MUTED, bold = true).add(" / ", FAINT)
             .add("${d.optInt("pending")}", WARN, bold = true))
-        v.setTextViewText(R.id.w_body, SpannableStringBuilder()
-            .add("opravdani", OK).add(" · ", FAINT).add("neopravdani", if (un > 0) DANGER else MUTED).add(" · ", FAINT).add("neriješeni", WARN))
+        val body = SpannableStringBuilder()
+            .add("opravdani", OK).add(" · ", FAINT).add("neopravdani", if (un > 0) DANGER else MUTED).add(" · ", FAINT).add("neriješeni", WARN)
+        // vladanje outlook (from the app's settings steps): warn colours when close or already lower
+        val conduct = d.optString("conduct")
+        if (conduct.isNotBlank()) {
+            val sev = d.optInt("conduct_sev")
+            body.append("\n").add(if (sev > 0) "! " else "", if (sev == 2) DANGER else WARN, bold = true)
+                .add(conduct, when (sev) { 2 -> DANGER; 1 -> WARN; else -> MUTED }, bold = sev > 0)
+        }
+        v.setTextViewText(R.id.w_body, body)
     }
 }

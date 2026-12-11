@@ -15,7 +15,7 @@ pub enum Auth {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Page {
+pub enum Page {
     Pregled,
     Ocjene,
     Izostanci,
@@ -56,6 +56,9 @@ const PULL_GO: f64 = 64.0;
 #[component]
 fn Shell() -> impl IntoView {
     let (page, set_page) = signal(Page::Pregled);
+    provide_context(set_page);
+    let sheet = crate::views::SubjectSheet(RwSignal::new(None));
+    provide_context(sheet);
     let set_auth = expect_context::<WriteSignal<Auth>>();
     let net = expect_context::<Net>();
     let upd = crate::views::update::Upd { info: RwSignal::new(None) };
@@ -88,7 +91,7 @@ fn Shell() -> impl IntoView {
 
     let item = move |p: Page, label: &'static str| {
         view! {
-            <button type="button" class="dzn-nav-item" class:on=move || page.get() == p on:click=move |_| set_page.set(p)>
+            <button type="button" class="dzn-nav-item" class:on=move || page.get() == p on:click=move |_| { sheet.0.set(None); set_page.set(p) }>
                 {label}
             </button>
         }
@@ -135,6 +138,7 @@ fn Shell() -> impl IntoView {
                         <button type="button" class="dzn-btn dzn-btn-ghost dzn-btn-sm" on:click=move |_| refresh(net)>"Pokušaj ponovo"</button>
                     </div>
                 })}
+                {move || sheet.0.get().map(|c| view! { <crate::views::grades::SubjectOverlay course=c /> })}
                 {move || { net.epoch.track(); match page.get() {
                     Page::Pregled => view! { <Overview account=account /> }.into_any(),
                     Page::Ocjene => view! { <Grades /> }.into_any(),

@@ -115,6 +115,38 @@ pub fn SettingsPage() -> impl IntoView {
                 </div>
             }
         })}
+        {move || info.get().map(|i| {
+            let steps = i.settings.conduct_steps;
+            // keep the steps strictly increasing
+            let set_step = move |k: usize, v: i64| update(Box::new(move |s| {
+                let lo = if k == 0 { 1 } else { s.conduct_steps[k - 1] + 1 };
+                let hi = if k == 3 { 99 } else { s.conduct_steps[k + 1] - 1 };
+                s.conduct_steps[k] = v.clamp(lo, hi.max(lo));
+            }));
+            view! {
+                <div class="dzn-card settings">
+                    <div class="dzn-card-head">
+                        <div class="dzn-title">"Vladanje i neopravdani časovi"</div>
+                        <div class="dzn-sub">"Od kojeg broja neopravdanih časova u godini vladanje pada. Zadano po pravilniku RS (6 / 13 / 19 / 27); ako tvoja škola ima drugačija pravila, promijeni ih ovdje."</div>
+                    </div>
+                    {(0..4usize).map(|k| view! {
+                        <div class="set-row">
+                            <span>{CONDUCT_LABELS[k + 1]}" od"</span>
+                            <div class="dzn-stepper">
+                                <button type="button" class="dzn-stepper-btn" on:click=move |_| set_step(k, steps[k] - 1)>"−"</button>
+                                <span class="dzn-stepper-label dzn-mono step-val">{steps[k]}</span>
+                                <button type="button" class="dzn-stepper-btn" on:click=move |_| set_step(k, steps[k] + 1)>"+"</button>
+                            </div>
+                        </div>
+                    }).collect_view()}
+                    {(steps != CONDUCT_STEPS).then(|| view! {
+                        <div class="dzn-actions">
+                            <button type="button" class="dzn-btn dzn-btn-ghost dzn-btn-sm" on:click=move |_| update(Box::new(|s| s.conduct_steps = CONDUCT_STEPS))>"Vrati zadano"</button>
+                        </div>
+                    })}
+                </div>
+            }
+        })}
         {move || version.get().map(|v| view! { <crate::views::update::UpdateCard version=v /> })}
         <div class="dzn-card">
             <div class="dzn-card-head"><div class="dzn-title">"Nalog"</div></div>

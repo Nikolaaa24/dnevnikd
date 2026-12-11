@@ -190,7 +190,7 @@ pub fn Grades() -> impl IntoView {
                     <div class="detail" class:open=move || sel.with(Option::is_some)>
                         {move || match sel.get() {
                             None => view! { <div class="dzn-empty">"Izaberi predmet za detalje i procjenu"</div> }.into_any(),
-                            Some(s) => detail_view(s, preds, sem, detail, set_sel).into_any(),
+                            Some(s) => detail_view(s, preds, sem, detail, Callback::new(move |()| set_sel.set(None)), false).into_any(),
                         }}
                     </div>
                 </div>
@@ -348,7 +348,9 @@ fn detail_view(
     preds: RwSignal<Preds>,
     sem: ReadSignal<u8>,
     detail: ReadSignal<Option<Result<SubjectDetail, String>>>,
-    set_sel: WriteSignal<Option<Subject>>,
+    close: Callback<()>,
+    // overlay: the close button shows on every screen size, not just phones
+    overlay: bool,
 ) -> impl IntoView {
     let id = s.course_id;
     let name = s.name.clone();
@@ -373,7 +375,7 @@ fn detail_view(
     view! {
         <div class="dzn-card">
             <div class="dzn-card-head detail-head">
-                <button type="button" class="back mobile-only" on:click=move |_| set_sel.set(None)>"‹"</button>
+                <button type="button" class="back" class:mobile-only=!overlay title="Zatvori" on:click=move |_| close.run(())>{if overlay { "×" } else { "‹" }}</button>
                 <div>
                     <div class="dzn-title-lg">{name}</div>
                     <div class="dzn-sub">{move || match sem.get() { 1 => "I polugodište", 2 => "II polugodište", _ => "Cijela godina" }}</div>
@@ -447,6 +449,72 @@ fn detail_view(
                     }).collect_view()}
                 </ul>
             })}
+        </div>
+    }
+}
+
+/// Lower-case, Latin, single-spaced: schedule and grade lists don't always spell a course the same.
+fn norm(s: &str) -> String {
+    to_latin(s).to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The subject named `course` (exact first, then one name containing the other).
+pub fn find_subject<'a>(subjects: &'a [Subject], course: &str) -> Option<&'a Subject> {
+    let c = norm(course);
+    subjects.iter().find(|s| norm(&s.name) == c).or_else(|| {
+        subjects.iter().find(|s| {
+            let n = norm(&s.name);
+            !n.is_empty() && !c.is_empty() && (n.contains(&c) || c.contains(&n))
+        })
+    })
+}
+
+/// The subject panel over any screen (opened through `SubjectSheet`): the same detail as on
+/// Ocjene, with predictions shared through localStorage.
+#[component]
+pub fn SubjectOverlay(course: String) -> impl IntoView {
+    let sheet = expect_context::<super::SubjectSheet>();
+    let close = Callback::new(move |()| sheet.0.set(None));
+    let grades = fetch_cached("grades", api::grades());
+    let preds = RwSignal::new(store::load::<Preds>(STORE_KEY));
+    Effect::new(move |prev: Option<()>| {
+        let p = preds.get();
+        if prev.is_some() {
+            store::save(STORE_KEY, &p);
+        }
+    });
+    let (sem, _) = signal(0u8);
+    let (detail, set_detail) = signal(None::<Result<SubjectDetail, String>>);
+    let course = StoredValue::new(course);
+
+    let _esc = window_event_listener(leptos::ev::keydown, move |e| {
+        if e.key() == "Escape" {
+            sheet.0.set(None);
+        }
+    });
+
+    view! {
+        <div class="sheet" on:click=move |_| close.run(())>
+            <div class="sheet-box" on:click=|e| e.stop_propagation()>
+                {show(grades, move |subjects: Vec<Subject>| {
+                    let name = course.get_value();
+                    match find_subject(&subjects, &name).cloned() {
+                        Some(s) => {
+                            load_into(format!("subject-{}", s.course_id), api::subject_detail(s.course_id, s.elective_course_id), set_detail);
+                            detail_view(s, preds, sem, detail, close, true).into_any()
+                        }
+                        None => view! {
+                            <div class="dzn-card">
+                                <div class="dzn-card-head detail-head">
+                                    <button type="button" class="back" title="Zatvori" on:click=move |_| close.run(())>"×"</button>
+                                    <div class="dzn-title-lg">{name}</div>
+                                </div>
+                                <div class="dzn-empty">"Ovaj predmet nema ocjena u dnevniku."</div>
+                            </div>
+                        }.into_any(),
+                    }
+                })}
+            </div>
         </div>
     }
 }
