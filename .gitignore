@@ -20,3 +20,6 @@ capture/
 *.jks
 *.keystore
 keystore.properties
+
+# signing keys (Android release keystore) - never commit
+key/
