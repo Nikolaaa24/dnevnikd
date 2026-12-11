@@ -87,6 +87,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Store the Rust .so compressed in the APK (the default leaves it uncompressed for
+    // in-place loading). The APK is downloaded by the updater/website, so this roughly halves it.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 kotlin {
