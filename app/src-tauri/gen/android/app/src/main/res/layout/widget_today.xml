@@ -6,16 +6,22 @@
     android:layout_height="match_parent"
     android:background="@drawable/wt_card"
     android:orientation="vertical"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="bottom"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
+        <ImageView
+            android:importantForAccessibility="no"
+            android:layout_width="3dp"
+            android:layout_height="12dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/wt_mark" />
         <TextView
             android:id="@+id/t_title"
             android:layout_width="wrap_content"

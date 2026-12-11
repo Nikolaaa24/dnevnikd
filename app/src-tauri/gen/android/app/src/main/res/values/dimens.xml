@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget corners. Android 12+ launchers clip widgets to their own radius (values-v31),
+         so the card draws the same curve instead of square corners that get cut off. -->
+    <dimen name="widget_radius">16dp</dimen>
+    <dimen name="widget_inner_radius">6dp</dimen>
+</resources>
