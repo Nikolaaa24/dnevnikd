@@ -28,10 +28,11 @@ const MONO: &str = "\"JetBrains Mono\", monospace";
 
 fn grade_color(v: u8) -> &'static str {
     match v {
+        // same scale as the app and widgets: 5 green -> 1 red
         5 => "#3ecf8e",
-        4 => EMBER2,
-        3 => TEXT,
-        2 => "#f2b33d",
+        4 => "#8fd16a",
+        3 => "#f2b33d",
+        2 => "#ff8a3a",
         1 => "#e5484d",
         _ => FAINT,
     }

@@ -26,11 +26,12 @@
 .gv { display: inline-block; min-width: 12px; margin-right: 7px; font-family: var(--dzn-font-mono); font-size: 13px; }
 .dzn-item > .gv { margin: 0; font-size: 18px; min-width: 22px; text-align: right; }
 .marks { white-space: normal; }
-.grade-1 { color: var(--dzn-danger); }
-.grade-2 { color: var(--dzn-warn); }
-.grade-3 { color: var(--dzn-text); }
-.grade-4 { color: var(--dzn-ember-2); }
-.grade-5 { color: var(--dzn-ok); }
+/* grade scale, same as the home screen widgets: 5 green -> 1 red */
+.grade-1 { color: #e5484d; }
+.grade-2 { color: #ff8a3a; }
+.grade-3 { color: #f2b33d; }
+.grade-4 { color: #8fd16a; }
+.grade-5 { color: #3ecf8e; }
 .grade-0 { color: var(--dzn-muted); }
 .ok { color: var(--dzn-ok); }
 .bad { color: var(--dzn-danger); }
