@@ -29,7 +29,8 @@ $cargo = Join-Path $root "src-tauri\Cargo.toml"
 
 if ($Version) {
     $text = Get-Content $cargo -Raw
-    $text = [regex]::Replace($text, '(?m)^version = "[^"]+"', "version = `"$Version`"", 1)
+    # only the first match (the [package] version); the static [regex]::Replace has no count
+    $text = ([regex]'(?m)^version = "[^"]+"').Replace($text, "version = `"$Version`"", 1)
     [IO.File]::WriteAllText($cargo, $text)
     Write-Host "version -> $Version"
 }
