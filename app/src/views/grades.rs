@@ -276,14 +276,14 @@ fn plan_card(subjects: Vec<Subject>, preds: RwSignal<Preds>, sem: ReadSignal<u8>
     view! {
         <div class="dzn-card plan">
             <button type="button" class="plan-toggle" on:click=move |_| open.update(|o| *o = !*o)>
-                <span class="dzn-title">"Šta ako · cilj za godinu"</span>
+                <span class="dzn-title">"cilj za godinu"</span>
                 <span class="dzn-mono dzn-faint">{move || if open.get() { "−" } else { "+" }}</span>
             </button>
             {move || open.get().then(|| view! {
                 <div class="dzn-seg">{seg(2.5, "Dobar")}{seg(3.5, "Vrlodobar")}{seg(4.5, "Odličan")}</div>
                 {move || match compute() {
                     None => view! { <p class="dzn-muted">"Cilj nije dostižan samo dodavanjem petica (ili još nema ocjena)."</p> }.into_any(),
-                    Some(steps) if steps.is_empty() => view! { <p class="plan-done">"✓ Već si na ovom cilju sa trenutnim ocjenama i procjenama."</p> }.into_any(),
+                    Some(steps) if steps.is_empty() => view! { <p class="plan-done">"✓ Već si na ovom cilju sa trenutnim ocjenama/procjenama."</p> }.into_any(),
                     Some(steps) => {
                         let total: usize = steps.iter().map(|s| s.fives).sum();
                         let rows = subjects.with_value(|subs| {
@@ -332,7 +332,13 @@ fn subject_row(
     let (for_marks, for_score, for_click) = (s.clone(), s.clone(), s.clone());
     view! {
         <li class="dzn-item subj" class:selected=move || sel.with(|x| x.as_ref().map(|x| x.course_id) == Some(id))
-            on:click=move |_| set_sel.set(Some(for_click.clone()))>
+            on:click=move |_| {
+                // phones: the subject opens as an overlay over the list; wider screens use the side pane
+                match use_context::<super::SubjectSheet>() {
+                    Some(sheet) if super::is_phone() => sheet.open(&for_click.name),
+                    _ => set_sel.set(Some(for_click.clone())),
+                }
+            }>
             <div class="dzn-item-main">
                 <div class="dzn-item-name">{s.name.clone()}</div>
                 <div class="marks">{move || preds.with(|p| marks(&for_marks, p.get(&id), sem.get()))}</div>

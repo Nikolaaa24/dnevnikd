@@ -50,6 +50,43 @@ pub fn refresh(net: Net) {
     net.epoch.update(|e| *e += 1);
 }
 
+const BACK_HOOK: &str = "__dnevnikdBack";
+
+/// Android's back button asks `window.__dnevnikdBack()` first (see MainActivity.kt): it closes
+/// the topmost thing open and returns true, or returns false at the root so the activity can
+/// do its "press again to exit".
+fn install_back_handler(page: ReadSignal<Page>, set_page: WriteSignal<Page>, sheet: crate::views::SubjectSheet) {
+    use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+    let Some(win) = web_sys::window() else { return };
+    let hook = Closure::<dyn Fn() -> bool>::new(move || {
+        // a modal (report preview, …) closes by clicking its backdrop
+        let modal = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.query_selector(".modal").ok().flatten())
+            .and_then(|m| m.dyn_into::<web_sys::HtmlElement>().ok());
+        if let Some(m) = modal {
+            m.click();
+            return true;
+        }
+        if sheet.0.get_untracked().is_some() {
+            sheet.0.set(None);
+            return true;
+        }
+        if page.get_untracked() != Page::Pregled {
+            set_page.set(Page::Pregled);
+            return true;
+        }
+        false
+    });
+    let _ = js_sys::Reflect::set(&win, &JsValue::from_str(BACK_HOOK), hook.as_ref());
+    hook.forget();
+    on_cleanup(move || {
+        if let Some(w) = web_sys::window() {
+            let _ = js_sys::Reflect::delete_property(&w, &JsValue::from_str(BACK_HOOK));
+        }
+    });
+}
+
 const PULL_MAX: f64 = 90.0;
 const PULL_GO: f64 = 64.0;
 
@@ -66,6 +103,7 @@ fn Shell() -> impl IntoView {
     crate::views::update::auto_check(upd);
     let account = crate::views::fetch_cached("account", api::account());
     let name = move || account.get().and_then(|r| r.ok()).map(|a| a.full_name).unwrap_or_default();
+    install_back_handler(page, set_page, sheet);
 
     // pull down at the top of the page to refresh (touch screens)
     let main_ref = NodeRef::<leptos::html::Main>::new();

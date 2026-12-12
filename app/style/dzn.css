@@ -45,6 +45,10 @@ html, body {
 }
 body { background: radial-gradient(900px 500px at 0% 0%, rgba(255, 107, 26, .06), transparent 60%), #0b0c0e; }
 button, input { font: inherit; color: inherit; }
+/* no stock blue tap flash / focus ring on touch; pressed states below give the feedback */
+* { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 1px solid var(--dzn-ember); outline-offset: 1px; }
 ::selection { background: rgba(255, 107, 26, .35); color: var(--dzn-text); }
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-thumb { background: var(--dzn-line-2); }
@@ -147,6 +151,10 @@ button, input { font: inherit; color: inherit; }
 .dzn-btn-ghost { background: transparent; border-color: var(--dzn-line-2); color: var(--dzn-muted); }
 .dzn-btn-ghost:hover:not(:disabled) { color: var(--dzn-text); border-color: var(--dzn-muted); }
 .dzn-btn-ghost.danger:hover:not(:disabled) { color: var(--dzn-danger); border-color: var(--dzn-danger); }
+.dzn-btn-primary:active:not(:disabled) { background: var(--dzn-ember-2); }
+.dzn-btn-ghost:active:not(:disabled) { color: var(--dzn-ember-2); border-color: var(--dzn-ember); background: var(--dzn-ember-dim); }
+.dzn-seg button:active { color: var(--dzn-ember-2); }
+.dzn-item:active { background: var(--dzn-bg-2); }
 
 /* ── chips ── */
 .dzn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -180,6 +188,8 @@ button, input { font: inherit; color: inherit; }
 .dzn-nav-item::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: transparent; }
 .dzn-nav-item:hover { background: var(--dzn-bg-2); color: var(--dzn-text); }
 .dzn-nav-item.on { background: var(--dzn-bg-3); color: var(--dzn-ember-2); }
+.dzn-nav-item:active { background: var(--dzn-bg-3); }
+.dzn-stepper-btn:active { color: var(--dzn-ember-2); }
 .dzn-nav-item.on::before { background: var(--dzn-ember); }
 
 /* ── ring (average) ── */

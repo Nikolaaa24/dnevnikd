@@ -155,6 +155,13 @@ impl SubjectSheet {
     }
 }
 
+/// Phone-sized viewport (same breakpoint as the CSS).
+pub fn is_phone() -> bool {
+    web_sys::window()
+        .and_then(|w| w.match_media("(max-width: 760px)").ok().flatten())
+        .is_some_and(|m| m.matches())
+}
+
 /// Click handler that opens `course` in the subject panel (no-op outside the shell).
 pub fn open_subject(course: &str) -> impl Fn(web_sys::MouseEvent) + Clone + 'static {
     let sheet = use_context::<SubjectSheet>();

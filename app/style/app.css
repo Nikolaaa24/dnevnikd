@@ -107,11 +107,8 @@
   .content { padding: calc(16px + env(safe-area-inset-top)) 12px 24px; }
   .split { grid-template-columns: 1fr; }
   .mobile-only { display: inline-block; }
+  /* phones open subjects in the overlay sheet instead */
   .detail { display: none; }
-  .detail.open {
-    display: block; position: fixed; inset: 0; z-index: 50; max-height: none; overflow-y: auto;
-    background: #0b0c0e; padding: calc(10px + env(safe-area-inset-top)) 10px calc(20px + env(safe-area-inset-bottom));
-  }
   .summary .dzn-stats { grid-template-columns: 1fr 1fr; }
   .ring-big { width: 92px; height: 92px; }
   .compare { gap: 10px; }
@@ -267,8 +264,18 @@
 @keyframes sheet-fade { from { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateX(24px); opacity: .4; } }
 @media (max-width: 760px) {
-  .sheet-box { width: 100%; border-left: 0; padding: calc(10px + env(safe-area-inset-top)) 10px calc(20px + env(safe-area-inset-bottom)); }
+  /* bottom sheet: the dimmed page stays visible above it, tap there to close */
+  .sheet { align-items: flex-end; padding-top: calc(48px + env(safe-area-inset-top)); }
+  .sheet-box {
+    width: 100%; height: auto; max-height: 100%; border-left: 0; border-top: 1px solid var(--dzn-line-2);
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .5); padding: 0 10px calc(20px + env(safe-area-inset-bottom));
+    animation: sheet-up .22s ease; overscroll-behavior: contain;
+  }
+  .sheet-box::before {
+    content: ""; display: block; width: 36px; height: 3px; margin: 8px auto 10px; background: var(--dzn-line-2);
+  }
 }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } }
 
 /* ── vladanje meter ── */
 .conduct { display: flex; flex-direction: column; gap: 8px; }
