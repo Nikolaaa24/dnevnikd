@@ -2,7 +2,8 @@ use leptos::prelude::*;
 use shared::*;
 
 use super::absences::{conduct_alert, conduct_meter};
-use super::{conduct_steps, fetch_cached, grade_class, open_subject, show, AvgRing, Loaded};
+use super::schedule::phase_tag;
+use super::{clock, conduct_steps, fetch_cached, grade_class, open_subject, show, AvgRing, Loaded};
 use crate::api;
 use crate::app::{do_logout, Auth};
 
@@ -12,6 +13,7 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
     let grades = fetch_cached("grades", api::grades());
     let set_auth = expect_context::<WriteSignal<Auth>>();
     let steps = conduct_steps();
+    let now = clock();
 
     view! {
         <div class="page-head">
@@ -77,19 +79,23 @@ pub fn Overview(account: Loaded<Account>) -> impl IntoView {
 
             <div class="dzn-card">
                 <div class="dzn-card-head"><div class="dzn-title">"Danas"</div></div>
-                {show(dash, |d: Dashboard| {
+                {show(dash, move |d: Dashboard| {
                     if d.today.is_empty() {
                         return view! { <div class="dzn-empty">"Nema časova danas"</div> }.into_any();
                     }
+                    let (today, hm) = now.get();
+                    let slots: Vec<(&str, &str, &str)> = d.today.iter().map(|c| (today.as_str(), c.start.as_str(), c.end.as_str())).collect();
+                    let ph = phases(&slots, &today, &hm);
                     view! {
                         <ul class="dzn-list">
-                            {d.today.into_iter().map(|c| view! {
-                                <li class="dzn-item tap" class:off=c.status_id.gt(&1) on:click=open_subject(&c.course)>
+                            {d.today.into_iter().zip(ph).map(|(c, p)| view! {
+                                <li class=format!("dzn-item tap {}", p.class()) on:click=open_subject(&c.course)>
                                     <div class="dzn-item-index">{format!("{:02}", c.order)}</div>
                                     <div class="dzn-item-main">
                                         <div class="dzn-item-name">{c.course.clone()}</div>
                                         <div class="dzn-item-sub">{c.start}"–"{c.end}<span class="dzn-sep">"/"</span>{c.teacher}</div>
                                     </div>
+                                    {phase_tag(p)}
                                 </li>
                             }).collect_view()}
                         </ul>

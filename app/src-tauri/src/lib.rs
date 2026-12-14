@@ -106,8 +106,15 @@ async fn absences(state: St<'_>) -> R<Absences> {
 #[tauri::command]
 async fn schedule(state: St<'_>, week_offset: i64) -> R<Week> {
     let r = edukom::schedule(&state, week_offset).await;
-    if let (Ok(w), 0) = (&r, week_offset) {
+    if let (Ok(w), 0 | 1) = (&r, week_offset) {
         state.widget.week(&state.data_dir, w);
+    }
+    if r.is_ok() && week_offset == 0 {
+        // the widgets also need next week (for "next class" after Friday's last lesson)
+        let st = Arc::clone(&state);
+        tauri::async_runtime::spawn(async move {
+            widget::refresh_schedule(&st, &[1]).await;
+        });
     }
     keep(&state, &format!("schedule-{week_offset}"), r)
 }

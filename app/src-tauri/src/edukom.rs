@@ -179,7 +179,6 @@ struct RawClass {
     course_name: Option<String>,
     teacher_full_name: Option<String>,
     class_note: Option<String>,
-    class_status_id: Option<i64>,
     is_teacher_absent: Option<bool>,
 }
 
@@ -216,7 +215,6 @@ struct RawToday {
     start_time: Option<String>,
     end_time: Option<String>,
     teacher: Option<String>,
-    class_status_id: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -370,7 +368,6 @@ pub async fn schedule(st: &AppState, week_offset: i64) -> Result<Week, String> {
                     course: lat(&c.course_name),
                     teacher: lat(&c.teacher_full_name),
                     note: lat(&c.class_note),
-                    status_id: num(c.class_status_id),
                     teacher_absent: c.is_teacher_absent.unwrap_or(false),
                 });
             }
@@ -422,7 +419,6 @@ pub async fn dashboard(st: &AppState) -> Result<Dashboard, String> {
                 end: fmt_time(t.end_time.as_deref().unwrap_or("")),
                 course: lat(&t.name),
                 teacher: lat(&t.teacher),
-                status_id: num(t.class_status_id),
             })
             .collect(),
         unseen_notifications: unseen,

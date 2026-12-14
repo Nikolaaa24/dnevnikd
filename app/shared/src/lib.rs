@@ -264,7 +264,6 @@ pub struct Lesson {
     pub course: String,
     pub teacher: String,
     pub note: String,
-    pub status_id: i64,
     pub teacher_absent: bool,
 }
 
@@ -300,7 +299,6 @@ pub struct TodayClass {
     pub end: String,
     pub course: String,
     pub teacher: String,
-    pub status_id: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -458,6 +456,54 @@ pub fn fmt_day(iso: &str) -> String {
     }
 }
 
+/// Where a lesson stands right now. Worked out from dates and times only: Edukom's
+/// classStatusId only says whether the class has been entered yet, not whether it was cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Past,
+    Now,
+    /// The earliest lesson still to come (several when classes run in parallel).
+    Next,
+    Later,
+}
+
+impl Phase {
+    pub fn class(self) -> &'static str {
+        match self {
+            Phase::Past => "past",
+            Phase::Now => "now",
+            Phase::Next => "next",
+            Phase::Later => "",
+        }
+    }
+}
+
+/// Phase of each `(date YYYY-MM-DD, start HH:MM, end HH:MM)` at `today` / `now` (HH:MM).
+pub fn phases(lessons: &[(&str, &str, &str)], today: &str, now: &str) -> Vec<Phase> {
+    let timed = |t: &str| t.len() == 5;
+    let mut out: Vec<Phase> = lessons
+        .iter()
+        .map(|&(d, s, e)| {
+            if d < today || (d == today && timed(e) && e <= now) {
+                Phase::Past
+            } else if d == today && timed(s) && s <= now {
+                Phase::Now
+            } else {
+                Phase::Later
+            }
+        })
+        .collect();
+    let first = lessons.iter().zip(&out).filter(|(_, p)| **p == Phase::Later).map(|(l, _)| (l.0, l.1)).min();
+    if let Some(f) = first {
+        for (l, p) in lessons.iter().zip(out.iter_mut()) {
+            if *p == Phase::Later && (l.0, l.1) == f {
+                *p = Phase::Next;
+            }
+        }
+    }
+    out
+}
+
 /// "2026-12-10T07:10:00" or "07:10:00" -> "07:10"
 pub fn fmt_time(s: &str) -> String {
     let t = s.split_once('T').map(|(_, t)| t).unwrap_or(s);
@@ -585,5 +631,26 @@ mod tests {
         assert_eq!(fmt_date("2026-09-22T00:00:00"), "22.09.2026.");
         assert_eq!(fmt_time("2026-12-10T07:10:00"), "07:10");
         assert_eq!(fmt_time("07:10:00"), "07:10");
+    }
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::*;
+    use Phase::*;
+
+    #[test]
+    fn phases_by_clock() {
+        let l = [
+            ("2026-12-14", "08:00", "08:45"),
+            ("2026-12-14", "08:50", "09:35"),
+            ("2026-12-14", "09:50", "10:35"),
+            ("2026-12-14", "09:50", "10:35"), // parallel group
+            ("2026-12-15", "08:00", "08:45"),
+        ];
+        assert_eq!(phases(&l, "2026-12-14", "09:00"), [Past, Now, Next, Next, Later]);
+        assert_eq!(phases(&l, "2026-12-14", "09:40"), [Past, Past, Next, Next, Later]); // break
+        assert_eq!(phases(&l, "2026-12-14", "11:00"), [Past, Past, Past, Past, Next]); // tomorrow is next
+        assert_eq!(phases(&l, "2026-12-16", "07:00"), [Past; 5]);
     }
 }

@@ -27,6 +27,10 @@ fn run(env: &mut JNIEnv, context: &JObject, dir: PathBuf) -> Result<String, Stri
         }
     };
     let fresh = tauri::async_runtime::block_on(alerts::check(&state))?;
+    // keep the timetable widgets current (new week, changes) without opening the app
+    if state.widget.schedule_age() > 3600 {
+        tauri::async_runtime::block_on(crate::widget::refresh_schedule(&state, &[0, 1]));
+    }
     serde_json::to_string(&fresh).map_err(|e| e.to_string())
 }
 

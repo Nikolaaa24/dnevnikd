@@ -121,7 +121,54 @@ abstract class BaseWidget : AppWidgetProvider() {
         }
 
         fun dayLessons(d: JSONObject, date: String): List<JSONObject> =
-            d.optJSONArray("days")?.objects()?.firstOrNull { it.optString("date") == date }?.optJSONArray("lessons")?.objects() ?: emptyList()
+            (d.optJSONArray("days")?.objects()?.firstOrNull { it.optString("date") == date }?.optJSONArray("lessons")?.objects() ?: emptyList())
+                .sortedBy { it.optString("start") }
+
+        /** First lesson starting at/after `from` (HH:MM) today, else the first one on a later day. */
+        fun upcoming(d: JSONObject, today: String, from: String): Pair<String, JSONObject>? =
+            d.optJSONArray("days")?.objects().orEmpty()
+                .map { it.optString("date") }.filter { it >= today }.distinct().sorted()
+                .firstNotNullOfOrNull { date ->
+                    dayLessons(d, date).firstOrNull { date > today || it.optString("start") >= from }?.let { date to it }
+                }
+
+        /** "Pon", or "Pon 22.12." when it is more than six days away. */
+        fun dayLabel(date: String): String {
+            val f = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val c = Calendar.getInstance().apply { time = f.parse(date)!! }
+            val name = DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]
+            val days = (c.timeInMillis - f.parse(today())!!.time) / 86_400_000L
+            return if (days > 6) "$name ${c.get(Calendar.DAY_OF_MONTH)}.${c.get(Calendar.MONTH) + 1}." else name
+        }
+
+        /** Redraw `cls` at the next lesson start/end today (or just after midnight). */
+        fun scheduleTick(ctx: Context, cls: Class<out BaseWidget>, code: Int) {
+            val d = load(ctx)
+            val now = nowHm()
+            val next = d?.let { dayLessons(it, today()) }.orEmpty()
+                .flatMap { listOf(it.optString("start"), it.optString("end")) }
+                .filter { it.length == 5 && it > now }.minOrNull()
+            val at = Calendar.getInstance().apply {
+                set(Calendar.SECOND, 5); set(Calendar.MILLISECOND, 0)
+                if (next != null) {
+                    set(Calendar.HOUR_OF_DAY, next.substring(0, 2).toInt()); set(Calendar.MINUTE, next.substring(3, 5).toInt())
+                } else {
+                    add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 1)
+                }
+            }
+            val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.setWindow(AlarmManager.RTC, at.timeInMillis, 60_000, tickIntent(ctx, cls, code))
+        }
+
+        fun cancelTick(ctx: Context, cls: Class<out BaseWidget>, code: Int) {
+            (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(tickIntent(ctx, cls, code))
+        }
+
+        private fun tickIntent(ctx: Context, cls: Class<out BaseWidget>, code: Int): PendingIntent {
+            val ids = AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, cls))
+            val i = Intent(ctx, cls).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
     }
 }
 
@@ -130,15 +177,15 @@ private val ON_EMBER = Color.parseColor("#140A03")
 
 /** "Danas": one dzn-item row per lesson, current one lit in ember, day progress under the header. */
 class TodayWidget : BaseWidget() {
-    private enum class St { PAST, NOW, NEXT, LATER, CANCELLED }
+    private enum class St { PAST, NOW, NEXT, LATER }
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         super.onUpdate(ctx, mgr, ids)
-        scheduleTick(ctx)
+        scheduleTick(ctx, TodayWidget::class.java, 1)
     }
 
     override fun onDisabled(ctx: Context) {
-        (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(tickIntent(ctx))
+        cancelTick(ctx, TodayWidget::class.java, 1)
     }
 
     override fun render(ctx: Context, mgr: AppWidgetManager, id: Int) {
@@ -166,21 +213,24 @@ class TodayWidget : BaseWidget() {
             return
         }
 
-        // state of every lesson right now
+        // state of every lesson right now, from the clock alone (Edukom's class status is not reliable)
         val now = nowHm()
         val states = lessons.map { l ->
             when {
-                l.optBoolean("cancelled") -> St.CANCELLED
                 l.optString("end") <= now -> St.PAST
                 l.optString("start") <= now -> St.NOW
                 else -> St.LATER
             }
         }.toMutableList()
-        states.indexOfFirst { it == St.LATER }.takeIf { it >= 0 }?.let { states[it] = St.NEXT }
+        // the earliest upcoming slot is "next" (all of it, when classes run in parallel)
+        lessons.indices.filter { states[it] == St.LATER }.minByOrNull { lessons[it].optString("start") }?.let { first ->
+            val at = lessons[first].optString("start")
+            for (i in lessons.indices) if (states[i] == St.LATER && lessons[i].optString("start") == at) states[i] = St.NEXT
+        }
         val hasNow = St.NOW in states
 
         // header: done / total + day progress
-        val total = states.count { it != St.CANCELLED }
+        val total = states.size
         val done = states.count { it == St.PAST }
         val count = SpannableStringBuilder()
         if (total > 0 && done == total) count.add("✓ ", OK).add("$done/$total", OK, bold = true)
@@ -222,7 +272,6 @@ class TodayWidget : BaseWidget() {
         r.setInt(R.id.r_root, "setBackgroundResource", when (st) {
             St.NOW -> R.drawable.wt_row_now
             St.PAST -> R.drawable.wt_row_past
-            St.CANCELLED -> R.drawable.wt_row_cancel
             else -> R.drawable.wt_row
         })
 
@@ -231,21 +280,20 @@ class TodayWidget : BaseWidget() {
         r.setTextColor(R.id.r_idx, when (st) { St.NOW -> ON_EMBER; St.NEXT -> EMBER2; St.LATER -> MUTED; else -> FAINT })
 
         r.setTextViewText(R.id.r_name, SpannableStringBuilder().add(course,
-            when (st) { St.PAST, St.CANCELLED -> FAINT; else -> TEXT }, strike = st == St.CANCELLED))
+            if (st == St.PAST) FAINT else TEXT))
 
         if (compact) {
             r.setViewVisibility(R.id.r_sub, View.GONE)
         } else {
-            val timeColor = when (st) { St.NOW -> EMBER2; St.PAST, St.CANCELLED -> FAINT; else -> MUTED }
+            val timeColor = when (st) { St.NOW -> EMBER2; St.PAST -> FAINT; else -> MUTED }
             val sub = SpannableStringBuilder().add(start, timeColor).add("–", FAINT).add(end, timeColor)
             val teacher = l.optString("teacher")
-            if (showTeacher && teacher.isNotBlank()) sub.add("  ·  ", FAINT).add(teacher, if (st == St.PAST || st == St.CANCELLED) FAINT else MUTED)
+            if (showTeacher && teacher.isNotBlank()) sub.add("  ·  ", FAINT).add(teacher, if (st == St.PAST) FAINT else MUTED)
             r.setTextViewText(R.id.r_sub, sub)
         }
 
         val tag = when (st) {
             St.NOW -> Triple("SADA", EMBER2, R.drawable.wt_chip_now)
-            St.CANCELLED -> Triple("OTKAZAN", DANGER, R.drawable.wt_chip_cancel)
             St.NEXT -> Triple(if (hasNow) "ZATIM" else "SLJEDEĆI", MUTED, R.drawable.wt_chip_next)
             else -> null
         }
@@ -256,7 +304,7 @@ class TodayWidget : BaseWidget() {
             r.setInt(R.id.r_tag, "setBackgroundResource", tag.third)
         }
         // compact rows lose the time line, so keep the start time on the right
-        if (compact && st != St.NOW && st != St.CANCELLED) {
+        if (compact && st != St.NOW) {
             r.setViewVisibility(R.id.r_time, View.VISIBLE)
             r.setTextViewText(R.id.r_time, start)
             r.setTextColor(R.id.r_time, if (st == St.NEXT) EMBER2 else FAINT)
@@ -273,76 +321,59 @@ class TodayWidget : BaseWidget() {
 
     /** "Pon 08:00 · Matematika" for the next day that has lessons, or a plain note. */
     private fun nextSchoolDay(d: JSONObject): CharSequence {
-        val t = today()
-        val next = d.optJSONArray("days")?.objects()?.filter { it.optString("date") > t }?.sortedBy { it.optString("date") }
-            ?.firstNotNullOfOrNull { day -> day.optJSONArray("lessons")?.objects()?.firstOrNull { !it.optBoolean("cancelled") }?.let { day to it } }
+        val (date, l) = upcoming(d, today(), "99:99")
             ?: return SpannableStringBuilder().add("Nema časova danas.", MUTED)
-        val (day, l) = next
-        val c = Calendar.getInstance().apply { time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day.optString("date"))!! }
         return SpannableStringBuilder().add("dalje ", FAINT)
-            .add("${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]} ${l.optString("start")}", EMBER2, bold = true)
+            .add("${dayLabel(date)} ${l.optString("start")}", EMBER2, bold = true)
             .add("  ${l.optString("course")}", MUTED)
-    }
-
-    /** Redraw at the next lesson start/end (or just after midnight) so "SADA" moves on its own. */
-    private fun scheduleTick(ctx: Context) {
-        val d = load(ctx)
-        val now = nowHm()
-        val next = d?.let { dayLessons(it, today()) }.orEmpty()
-            .flatMap { listOf(it.optString("start"), it.optString("end")) }
-            .filter { it.length == 5 && it > now }.minOrNull()
-        val at = Calendar.getInstance().apply {
-            set(Calendar.SECOND, 5); set(Calendar.MILLISECOND, 0)
-            if (next != null) {
-                set(Calendar.HOUR_OF_DAY, next.substring(0, 2).toInt()); set(Calendar.MINUTE, next.substring(3, 5).toInt())
-            } else {
-                add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 1)
-            }
-        }
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.setWindow(AlarmManager.RTC, at.timeInMillis, 60_000, tickIntent(ctx))
-    }
-
-    private fun tickIntent(ctx: Context): PendingIntent {
-        val ids = AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, TodayWidget::class.java))
-        val i = Intent(ctx, TodayWidget::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        return PendingIntent.getBroadcast(ctx, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
 
+/** What is on now, else the first lesson still to come (today, then the following days). */
 class NextWidget : BaseWidget() {
     override val title = "Sljedeći čas"
+
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
+        super.onUpdate(ctx, mgr, ids)
+        scheduleTick(ctx, NextWidget::class.java, 2)
+    }
+
+    override fun onDisabled(ctx: Context) {
+        cancelTick(ctx, NextWidget::class.java, 2)
+    }
 
     override fun fill(ctx: Context, d: JSONObject, v: RemoteViews) {
         val now = nowHm()
         val t = today()
-        val active = { l: JSONObject -> !l.optBoolean("cancelled") }
-        val todays = dayLessons(d, t).filter(active)
-        todays.firstOrNull { it.optString("start") <= now && now < it.optString("end") }?.let { cur ->
-            val after = todays.firstOrNull { it.optString("start") >= cur.optString("end") }
+        val cur = dayLessons(d, t).firstOrNull { it.optString("start") <= now && now < it.optString("end") }
+        if (cur != null) {
+            val after = upcoming(d, t, cur.optString("end"))
             v.setTextViewText(R.id.w_big, cur.optString("course"))
             val sb = SpannableStringBuilder().add("SADA ", EMBER, bold = true).add("do ${cur.optString("end")}", MUTED)
-            if (after != null) sb.append("\n").add("zatim ", FAINT).add("${after.optString("start")} ${after.optString("course")}", TEXT)
+            if (after != null) {
+                val (date, l) = after
+                val whenTxt = if (date == t) l.optString("start") else "${dayLabel(date)} ${l.optString("start")}"
+                sb.append("\n").add("zatim ", FAINT).add("$whenTxt ${l.optString("course")}", TEXT)
+            }
             v.setTextViewText(R.id.w_body, sb)
             return
         }
-        todays.firstOrNull { it.optString("start") > now }?.let { nx ->
-            v.setTextViewText(R.id.w_big, nx.optString("course"))
-            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add("u ${nx.optString("start")}", EMBER, bold = true).add("  ${nx.optString("teacher")}", MUTED))
+        val nx = upcoming(d, t, now)
+        if (nx != null) {
+            val (date, l) = nx
+            val whenTxt = if (date == t) "u ${l.optString("start")}" else "${dayLabel(date)} ${l.optString("start")}"
+            v.setTextViewText(R.id.w_big, l.optString("course"))
+            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add(whenTxt, EMBER, bold = true).add("  ${l.optString("teacher")}", MUTED))
             return
         }
-        // later this week
-        val later = d.optJSONArray("days")?.objects()?.filter { it.optString("date") > t }
-            ?.firstNotNullOfOrNull { day -> day.optJSONArray("lessons")?.objects()?.firstOrNull(active)?.let { day to it } }
-        if (later != null) {
-            val (day, l) = later
-            val ds = day.optString("date")
-            val c = Calendar.getInstance().apply { time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(ds)!! }
-            v.setTextViewText(R.id.w_big, l.optString("course"))
-            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add("${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]} ${l.optString("start")}", EMBER, bold = true).add("  ${l.optString("teacher")}", MUTED))
+        // nothing ahead in the snapshot: either it is old, or there really are no classes (holidays)
+        val known = d.optJSONArray("days")?.objects()?.any { it.optString("date") > t } == true
+        if (known) {
+            v.setTextViewText(R.id.w_big, "Slobodno")
+            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add("Nema časova u narednim danima.", MUTED))
         } else {
-            v.setTextViewText(R.id.w_big, "Kraj sedmice")
-            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add("Nema više časova ove sedmice.", MUTED))
+            v.setTextViewText(R.id.w_big, "—")
+            v.setTextViewText(R.id.w_body, SpannableStringBuilder().add("Otvori dnevnikd da se raspored učita.", MUTED))
         }
     }
 }

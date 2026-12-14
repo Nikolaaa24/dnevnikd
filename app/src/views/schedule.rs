@@ -1,18 +1,14 @@
 use leptos::prelude::*;
 use shared::*;
 
-use super::{load_into, open_subject, show};
+use super::{clock, load_into, open_subject, show};
 use crate::api;
-
-fn today_iso() -> String {
-    let d = js_sys::Date::new_0();
-    format!("{:04}-{:02}-{:02}", d.get_full_year(), d.get_month() + 1, d.get_date())
-}
 
 #[component]
 pub fn Schedule() -> impl IntoView {
     let (offset, set_offset) = signal(0i64);
     let (data, set_data) = signal(None::<Result<Week, String>>);
+    let now = clock();
 
     Effect::new(move |_| {
         let o = offset.get();
@@ -43,11 +39,20 @@ pub fn Schedule() -> impl IntoView {
                 <button type="button" class="dzn-stepper-btn" on:click=move |_| set_offset.update(|o| *o += 1)>"›"</button>
             </div>
         </div>
-        {show(data, |w: Week| {
-            let today = today_iso();
+        {show(data, move |w: Week| {
+            // past / now / next from the clock only (Edukom's class status is not reliable)
+            let (today, hm) = now.get();
+            let slots: Vec<(&str, &str, &str)> =
+                w.days.iter().flat_map(|d| d.lessons.iter().map(|l| (d.date.as_str(), l.start.as_str(), l.end.as_str()))).collect();
+            let mut ph = phases(&slots, &today, &hm).into_iter();
+            let days: Vec<(Day, Vec<Phase>)> = w
+                .days
+                .iter()
+                .map(|d| (d.clone(), ph.by_ref().take(d.lessons.len()).collect()))
+                .collect();
             view! {
                 <div class="week">
-                    {w.days.into_iter().map(|d| {
+                    {days.into_iter().map(|(d, ph)| {
                         let is_today = d.date == today;
                         view! {
                             <div class="dzn-card day" class:day-today=is_today>
@@ -60,8 +65,8 @@ pub fn Schedule() -> impl IntoView {
                                 } else {
                                     view! {
                                         <ul class="dzn-list">
-                                            {d.lessons.into_iter().map(|l| view! {
-                                                <li class="dzn-item lesson tap" on:click=open_subject(&l.course) class:off=l.status_id.gt(&1) class:absent=l.teacher_absent>
+                                            {d.lessons.into_iter().zip(ph).map(|(l, p)| view! {
+                                                <li class=format!("dzn-item lesson tap {}", p.class()) on:click=open_subject(&l.course) class:absent=l.teacher_absent>
                                                     <div class="dzn-item-index">{l.order}"."</div>
                                                     <div class="dzn-item-main">
                                                         <div class="dzn-item-name">{l.course.clone()}</div>
@@ -70,6 +75,7 @@ pub fn Schedule() -> impl IntoView {
                                                         </div>
                                                         {(!l.note.is_empty()).then(|| view! { <div class="dzn-item-sub note">{l.note}</div> })}
                                                     </div>
+                                                    {phase_tag(p)}
                                                 </li>
                                             }).collect_view()}
                                         </ul>
@@ -81,5 +87,14 @@ pub fn Schedule() -> impl IntoView {
                 </div>
             }
         })}
+    }
+}
+
+/// "SADA" / "SLJEDEĆI" chip for the current and the upcoming lesson.
+pub fn phase_tag(p: Phase) -> Option<AnyView> {
+    match p {
+        Phase::Now => Some(view! { <span class="lesson-tag now">"SADA"</span> }.into_any()),
+        Phase::Next => Some(view! { <span class="lesson-tag">"SLJEDEĆI"</span> }.into_any()),
+        _ => None,
     }
 }

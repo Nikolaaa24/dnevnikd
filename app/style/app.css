@@ -52,8 +52,12 @@
 .lesson { padding: 8px 10px; gap: 10px; }
 .lesson .dzn-item-name { font-size: 13px; }
 .lesson .dzn-item-index { width: 18px; }
-.dzn-item.off { opacity: .45; }
-.dzn-item.off .dzn-item-name { text-decoration: line-through; }
+.dzn-item.past { opacity: .45; }
+.dzn-item.now { background: var(--dzn-bg-2); border-color: var(--dzn-ember); }
+.dzn-item.now::before { background: var(--dzn-ember); }
+.dzn-item.now .dzn-item-index, .dzn-item.next .dzn-item-index { color: var(--dzn-ember-2); }
+.lesson-tag { flex: none; align-self: center; font-family: var(--dzn-font-mono); font-size: 10px; letter-spacing: .08em; padding: 2px 6px; border: 1px solid var(--dzn-line-2); color: var(--dzn-muted); }
+.lesson-tag.now { border-color: var(--dzn-ember); color: var(--dzn-ember-2); }
 .dzn-item.absent::before { background: var(--dzn-danger); }
 .note { color: var(--dzn-ember-2); white-space: normal; }
 .dzn-stepper-btn.now { font-size: 11px; }

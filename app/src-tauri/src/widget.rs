@@ -18,7 +18,6 @@ pub struct WLesson {
     pub end: String,
     pub course: String,
     pub teacher: String,
-    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -55,6 +54,8 @@ pub struct WidgetData {
     /// 0 fine, 1 close, 2 already lower (see `ConductOutlook::severity`).
     pub conduct_sev: u8,
     pub days: Vec<WDay>,
+    /// Unix seconds of the last schedule write.
+    pub schedule_updated: i64,
 }
 
 pub struct Widget {
@@ -124,27 +125,48 @@ impl Widget {
         });
     }
 
+    /// Merge one week into the snapshot (this week and next are kept, so "next class" can look
+    /// past the weekend). Days older than a week are dropped.
     pub fn week(&self, dir: &Path, week: &Week) {
+        let cutoff = (chrono::Local::now().date_naive() - chrono::Duration::days(7)).format("%Y-%m-%d").to_string();
         self.update(dir, "schedule", |d| {
-            d.days = week
-                .days
-                .iter()
-                .map(|day| WDay {
-                    date: day.date.clone(),
-                    lessons: day
-                        .lessons
-                        .iter()
-                        .map(|l| WLesson {
-                            order: l.order,
-                            start: l.start.clone(),
-                            end: l.end.clone(),
-                            course: l.course.clone(),
-                            teacher: l.teacher.clone(),
-                            cancelled: l.status_id > 1,
-                        })
-                        .collect(),
-                })
-                .collect();
+            d.days.retain(|old| old.date >= cutoff && !week.days.iter().any(|n| n.date == old.date));
+            d.days.extend(week.days.iter().map(|day| WDay {
+                date: day.date.clone(),
+                lessons: day
+                    .lessons
+                    .iter()
+                    .map(|l| WLesson {
+                        order: l.order,
+                        start: l.start.clone(),
+                        end: l.end.clone(),
+                        course: l.course.clone(),
+                        teacher: l.teacher.clone(),
+                    })
+                    .collect(),
+            }));
+            d.days.sort_by(|a, b| a.date.cmp(&b.date));
+            d.schedule_updated = crate::auth::now();
         });
+    }
+
+    /// Seconds since the schedule part was last written.
+    #[allow(dead_code)] // used by the Android worker
+    pub fn schedule_age(&self) -> i64 {
+        self.data.lock().map(|d| crate::auth::now() - d.schedule_updated).unwrap_or(i64::MAX)
+    }
+}
+
+/// Fetch the given weeks (0 = this one) into the widget snapshot and the offline cache.
+/// Errors only get logged: the widgets keep their last good data.
+pub async fn refresh_schedule(state: &crate::auth::AppState, offsets: &[i64]) {
+    for &o in offsets {
+        match crate::edukom::schedule(state, o).await {
+            Ok(w) => {
+                crate::cache::put(&state.data_dir, &format!("schedule-{o}"), &w);
+                state.widget.week(&state.data_dir, &w);
+            }
+            Err(e) => jlog!(warn, "widget", "schedule {o:+} not refreshed: {e}"),
+        }
     }
 }

@@ -183,3 +183,32 @@ pub fn conduct_steps() -> ReadSignal<[i64; 4]> {
     });
     r
 }
+
+/// Local `(YYYY-MM-DD, HH:MM)`, refreshed every 30 s while the calling view is mounted,
+/// so "now" / "next" lesson markers move on their own.
+pub fn clock() -> ReadSignal<(String, String)> {
+    use wasm_bindgen::{closure::Closure, JsCast};
+    fn read() -> (String, String) {
+        let d = js_sys::Date::new_0();
+        (
+            format!("{:04}-{:02}-{:02}", d.get_full_year(), d.get_month() + 1, d.get_date()),
+            format!("{:02}:{:02}", d.get_hours(), d.get_minutes()),
+        )
+    }
+    let (now, set_now) = signal(read());
+    let tick = Closure::<dyn FnMut()>::new(move || {
+        let t = read();
+        if now.try_get_untracked().is_some_and(|n| n != t) {
+            set_now.set(t);
+        }
+    });
+    let handle = web_sys::window()
+        .and_then(|w| w.set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 30_000).ok());
+    tick.forget();
+    on_cleanup(move || {
+        if let (Some(w), Some(h)) = (web_sys::window(), handle) {
+            w.clear_interval_with_handle(h);
+        }
+    });
+    now
+}
